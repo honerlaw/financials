@@ -521,6 +521,27 @@ def _finish_income(stream, txns, override=False):
     return stream
 
 
+def _last_payment(txns, today):
+    """What a bill actually took at its most recent charge — pure.
+
+    Returns (date, amount): the latest date on or before `today` with a
+    positive charge, and the sum of that date's positive charges (one
+    occurrence per date, the unit cadence and the estimates use), rounded to
+    cents. Refunds are ignored, so the date is the charge's own — not the
+    stream's `last_date`, which a newer refund can move. A row dated after
+    today is ignored, as month_outlook ignores it. (None, None) if there is no
+    such charge.
+    """
+    by_date = defaultdict(Decimal)
+    for t in txns:
+        if t.amount > 0 and t.date <= today:
+            by_date[t.date] += t.amount
+    if not by_date:
+        return None, None
+    last = max(by_date)
+    return last, by_date[last].quantize(_CENTS, rounding=ROUND_HALF_UP)
+
+
 def _finish_bill(stream, txns, today, override=False):
     if not stream['active']:
         stream['payment_status'] = 'inactive'
@@ -548,6 +569,8 @@ def _finish_bill(stream, txns, today, override=False):
     stream['occurrence_amount'] = _occurrence_estimate(
         txns, by_month=stream['cadence_forced'],
     ).quantize(_CENTS, rounding=ROUND_HALF_UP)
+    # The actual amount last paid, beside the estimates on /recurring.
+    stream['last_paid_date'], stream['last_amount'] = _last_payment(txns, today)
     stream['excluded_reason'] = _excluded_reason(stream, txns, override)
     return stream
 

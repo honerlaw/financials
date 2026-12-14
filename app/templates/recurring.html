@@ -32,6 +32,13 @@
   {{ quick_mark(s, 'inflow' if s.is_inflow else 'outflow') }}{% endif %}
 </td>
 {% endmacro %}
+{# "Dec 1–14", or "Dec 1" for a single day: a range within one month, in the
+   digest's style (notifications._period). #}
+{% macro period(start, end) %}{{ start.strftime('%b') }} {{ start.day }}{% if end != start %}–{{ end.day }}{% endif %}{% endmacro %}
+{# A bill's last payment: what it actually took on its latest charge date
+   (bills._last_payment), and that charge's date. #}
+{% macro last_paid(b) %}{% if b.last_amount is not none %}<div class="amount nowrap">{{ money(b.last_amount) }}</div>
+<div class="muted xs nowrap">{{ b.last_paid_date.strftime('%b %d, %Y') }}</div>{% else %}<span class="muted xs">—</span>{% endif %}{% endmacro %}
 {% macro range_text(r) %}{% if r.amount_min is not none and r.amount_max is not none %}{{ money(r.amount_min) }}–{{ money(r.amount_max) }}{% elif r.amount_min is not none %}{{ money(r.amount_min) }} or more{% elif r.amount_max is not none %}up to {{ money(r.amount_max) }}{% else %}any amount{% endif %}{% endmacro %}
 {% macro sources_text(sources) %}{% for src in sources %}{{ src.name }} ({{ src.taken }} of {{ src.total }} rows){% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 {% block content %}
@@ -109,6 +116,34 @@
     <div class="small muted">before groceries, dining and other variable spending</div>
   </div></div>
   {% endif %}
+  {# This month in actual money: what the counted bills took from the 1st
+     through today, plus the estimate of what they will still take by month
+     end (bills.month_outlook, the same figures as the daily text). Its
+     still-due count follows the month, not the ±6-day status badges, so on a
+     drifting day the two can differ. #}
+  {% if expense_count %}
+  <div class="card" id="month-bills"><div class="card-body">
+    <h2 class="eyebrow mb-2">Bills this month</h2>
+    {# No counted bill charged or due this month (a quarterly bill between
+       charges): say so, as the daily text does, rather than print zeros. #}
+    {% if not outlook.count %}
+    <div class="small muted">No counted bills fall in {{ period(month_first, month_last) }}</div>
+    {% else %}
+    <div class="amount amount-xl">{{ money(outlook.paid_total) }} paid</div>
+    <div class="small muted">actual, {{ period(month_first, today) }}</div>
+    <div class="small mt-1">
+      {% if outlook.due_count %}
+      <div><span class="strong">~{{ money(outlook.due_total) }} still due</span>
+        <span class="muted">· {{ outlook.due_count }} {{ 'bill' if outlook.due_count == 1 else 'bills' }}, estimated, by {{ period(month_last, month_last) }}</span></div>
+      {% else %}
+      <div><span class="strong">Nothing still due</span> <span class="muted">by {{ period(month_last, month_last) }}</span></div>
+      {% endif %}
+      <div>~{{ money(outlook.paid_total + outlook.due_total) }} total
+        <span class="muted">· {{ period(month_first, month_last) }}</span></div>
+    </div>
+    {% endif %}
+  </div></div>
+  {% endif %}
 </div>
 
 {# Counted expenses: exactly the rows behind the headline, so it can be audited
@@ -125,7 +160,7 @@
           <th class="right" title="Median charge">Typical amount</th>
           <th class="right" title="Monthly equivalent, 75th percentile of the last year">Per month</th>
           <th>Expected this month</th>
-          <th>Last charge</th>
+          <th class="right" title="Actual amount of the most recent charge, and its date. A bill paid in parts shows its last part.">Last paid</th>
           <th>Accounts</th>
           <th>Status</th>
           <th>Essential</th>
@@ -142,7 +177,7 @@
         </td>
         <td class="right nowrap amount medium">{{ money(b.monthly_amount) }}</td>
         <td class="muted xs nowrap">{{ b.expected_date_this_month.strftime('%b %d') }}</td>
-        <td class="muted xs nowrap">{{ b.last_date.strftime('%b %d, %Y') }}</td>
+        <td class="right">{{ last_paid(b) }}</td>
         <td>
           <span class="row wrap gap-1">
           {% for label in b.accounts %}<span class="badge badge-accent">{{ label }}</span>{% endfor %}
@@ -180,7 +215,7 @@
             <th>Cadence</th>
             <th class="right" title="Median charge">Typical amount</th>
             <th class="right" title="Monthly equivalent, 75th percentile of the last year">Per month</th>
-            <th>Last charge</th>
+            <th class="right" title="Actual amount of the most recent charge, and its date. A bill paid in parts shows its last part.">Last paid</th>
             <th>Accounts</th>
           </tr>
         </thead>
@@ -197,7 +232,7 @@
             {{ money(b.monthly_amount) }}
             <div class="xs muted">not counted: {{ b.excluded_reason }}</div>
           </td>
-          <td class="muted xs nowrap">{{ b.last_date.strftime('%b %d, %Y') }}</td>
+          <td class="right">{{ last_paid(b) }}</td>
           <td>
             <span class="row wrap gap-1">
             {% for label in b.accounts %}<span class="badge badge-accent">{{ label }}</span>{% endfor %}

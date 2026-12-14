@@ -358,10 +358,11 @@ def _essential_keys():
 def recurring():
     from app.bills import (
         detect_recurring_with_rules, essential_monthly_total, fixed_monthly_total,
-        mark_essential, monthly_income_total,
+        mark_essential, month_outlook, monthly_income_total,
     )
     from app.merchant_groups import groups_for_detection
     from app.recurring_rules import load_rules
+    from app.spending import month_end, month_start
 
     # Merchant grouping is the expensive half of detection and is served from
     # the persisted index (app/merchant_groups.py). Everything below it is
@@ -372,7 +373,8 @@ def recurring():
     rules = load_rules(db.session)
     essential_keys = _essential_keys()
     groups, _used_index = groups_for_detection()
-    found = detect_recurring_with_rules(groups, date.today(), rules)
+    today = date.today()
+    found = detect_recurring_with_rules(groups, today, rules)
     bills, income = found.bills, found.income
     # Commit only after detection: it persists any index build
     # groups_for_detection() just did, and a commit expires loaded ORM rows.
@@ -402,6 +404,11 @@ def recurring():
     expense_total, expense_count = fixed_monthly_total(bills)
     income_total, income_count = monthly_income_total(income)
     essential_total, essential_count = essential_monthly_total(bills)
+    # This month's bills: what the counted bills actually took from the 1st
+    # through today, and what they are still expected to take by month end.
+    # The daily digest's month block reads the same function (knowledge
+    # 2026-11-21), so for the same data and day the two agree.
+    outlook = month_outlook(bills, today)
 
     def status_count(status):
         return sum(1 for b in counted if b['payment_status'] == status)
@@ -429,6 +436,10 @@ def recurring():
         unpaid_count=status_count('unpaid'),
         upcoming_count=status_count('upcoming'),
         paid_count=status_count('paid'),
+        outlook=outlook,
+        today=today,
+        month_first=month_start(today),
+        month_last=month_end(today),
         notice=notice,
     )
 

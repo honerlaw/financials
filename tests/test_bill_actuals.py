@@ -95,8 +95,9 @@ def _electric():
 
 
 def _water():
-    """Last paid May 25, so still due this month."""
-    return series(25, '40.00', 'Water Co', range(1, 6), merchant_name='Water Co')
+    """Last paid May 25 — less than its usual charge — so still due this month."""
+    return (series(25, '40.00', 'Water Co', range(1, 5), merchant_name='Water Co')
+            + series(25, '37.18', 'Water Co', [5], merchant_name='Water Co'))
 
 
 def _page(client):
@@ -124,7 +125,7 @@ def test_counted_row_shows_the_actual_last_payment(client, app):
     electric = _row(html, 'Electric Co')
     assert '$118.62' in electric and 'Jun 10, 2026' in electric
     water = _row(html, 'Water Co')
-    assert '$40.00' in water and 'May 25, 2026' in water
+    assert '$37.18' in water and 'May 25, 2026' in water
     assert '>Last paid<' in html.split('id="counted"', 1)[1].split('</thead>', 1)[0]
 
 
@@ -162,12 +163,14 @@ def test_month_card_says_when_nothing_is_still_due(client, app):
 
 @freeze_time(FROZEN)
 def test_not_counted_rows_show_their_last_payment_too(client, app):
-    _seed(app, _electric() + series(1, '200.00', 'Savings Transfer', range(1, 7),
-                                    merchant_name='Savings Transfer',
-                                    category='TRANSFER_OUT'))
+    transfer = [series(1, amount, 'Savings Transfer', [m],
+                       merchant_name='Savings Transfer', category='TRANSFER_OUT')[0]
+                for m, amount in [(1, '200.00'), (2, '200.00'), (3, '200.00'),
+                                  (4, '200.00'), (5, '200.00'), (6, '215.40')]]
+    _seed(app, _electric() + transfer)
     html = _page(client)
     transfer = _row(html, 'Savings Transfer', section='id="not-counted"')
-    assert '$200.00' in transfer and 'Jun 01, 2026' in transfer
+    assert '$215.40' in transfer and 'Jun 01, 2026' in transfer
     # Its charge is not a counted bill, so it is not in this month's paid.
     assert '$118.62 paid' in _card(html)
 
@@ -177,3 +180,18 @@ def test_no_counted_expenses_means_no_month_card(client, app):
     html = _page(client)
     assert 'id="month-bills"' not in html
     assert 'Bills this month' not in html
+
+
+@freeze_time(FROZEN)
+def test_month_card_says_so_when_no_counted_bill_falls_in_the_month(client, app):
+    """A quarterly bill last charged in April is not due until July: no zeros,
+    the card says the month has no counted bills, as the daily text does."""
+    _seed(app, series(15, '300.00', 'Insurance Co', [1, 4], year=2026,
+                      merchant_name='Insurance Co')
+          + series(15, '300.00', 'Insurance Co', [7, 10], year=2025,
+                   merchant_name='Insurance Co'))
+    html = _page(client)
+    assert 'Insurance Co' in _row(html, 'Insurance Co')
+    card = _card(html)
+    assert 'No counted bills fall in Jun 1–30' in card
+    assert 'paid' not in card and 'still due' not in card.lower()

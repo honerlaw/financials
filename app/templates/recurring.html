@@ -124,6 +124,11 @@
   {% if expense_count %}
   <div class="card" id="month-bills"><div class="card-body">
     <h2 class="eyebrow mb-2">Bills this month</h2>
+    {# No counted bill charged or due this month (a quarterly bill between
+       charges): say so, as the daily text does, rather than print zeros. #}
+    {% if not outlook.count %}
+    <div class="small muted">No counted bills fall in {{ period(month_first, month_last) }}</div>
+    {% else %}
     <div class="amount amount-xl">{{ money(outlook.paid_total) }} paid</div>
     <div class="small muted">actual, {{ period(month_first, today) }}</div>
     <div class="small mt-1">
@@ -136,6 +141,7 @@
       <div>~{{ money(outlook.paid_total + outlook.due_total) }} total
         <span class="muted">· {{ period(month_first, month_last) }}</span></div>
     </div>
+    {% endif %}
   </div></div>
   {% endif %}
 </div>
@@ -154,7 +160,7 @@
           <th class="right" title="Median charge">Typical amount</th>
           <th class="right" title="Monthly equivalent, 75th percentile of the last year">Per month</th>
           <th>Expected this month</th>
-          <th class="right" title="Actual amount of the most recent charge, and its date">Last paid</th>
+          <th class="right" title="Actual amount of the most recent charge, and its date. A bill paid in parts shows its last part.">Last paid</th>
           <th>Accounts</th>
           <th>Status</th>
           <th>Essential</th>
@@ -209,7 +215,7 @@
             <th>Cadence</th>
             <th class="right" title="Median charge">Typical amount</th>
             <th class="right" title="Monthly equivalent, 75th percentile of the last year">Per month</th>
-            <th class="right" title="Actual amount of the most recent charge, and its date">Last paid</th>
+            <th class="right" title="Actual amount of the most recent charge, and its date. A bill paid in parts shows its last part.">Last paid</th>
             <th>Accounts</th>
           </tr>
         </thead>
